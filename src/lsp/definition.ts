@@ -191,19 +191,47 @@ export function isBetweenFocalMethod(
     );
 }
 
-export function isInWorkspace(uriString: string): boolean {
-    if (uriString) {
-        if (Configuration.isTestingEnvironment()) {
-            const srcPath = vscode.Uri.parse(getConfigInstance().workspace);
-            return uriString.startsWith(srcPath.fsPath);
-        } else {
-            const workspaceFolders = vscode.workspace.workspaceFolders || [];
-            return workspaceFolders.some(folder => uriString.startsWith(folder.uri.toString()));
-        }
+/** Normalize a URI string or filesystem path into an absolute fsPath. */
+function toFsPathNormalized(input: string): string | null {
+  if (!input) return null;
+  try {
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(input)) {
+      return path.resolve(vscode.Uri.parse(input).fsPath);
     }
-    return false;
+    return path.resolve(input);
+  } catch {
+    return null;
+  }
 }
 
+/** Ensure the path ends with the OS separator. */
+function ensureTrailingSep(p: string): string {
+  return p.endsWith(path.sep) ? p : p + path.sep;
+}
+
+/** Check whether `uriOrPath` belongs to any workspace folder. */
+export function isInWorkspace(uriOrPath: string): boolean {
+  const target = toFsPathNormalized(uriOrPath);
+  if (!target) return false;
+
+  const roots = (vscode.workspace.workspaceFolders || [])
+    .map(f => toFsPathNormalized(f.uri.fsPath))
+    .filter(Boolean) as string[];
+
+  const configuredWorkspace = toFsPathNormalized(getConfigInstance().workspace);
+  if (configuredWorkspace && !roots.includes(configuredWorkspace)) {
+    roots.push(configuredWorkspace);
+  }
+
+  if (roots.length === 0) {
+    return false;
+  }
+
+  return roots.some(root => {
+    const normalizedRoot = ensureTrailingSep(root);
+    return target === root || target.startsWith(normalizedRoot);
+  });
+}
 export async function classifyTokenByUri(document: vscode.TextDocument, DefUseMap: DecodedToken[], parentSymbol: vscode.DocumentSymbol | null = null): Promise<Map<string, DecodedToken[]>> {
     // Get all definitions from DefUseMap, but we retreive the method and definition together
     // Define the structure for ParentDefinition
