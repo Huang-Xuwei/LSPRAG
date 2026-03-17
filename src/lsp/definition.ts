@@ -223,8 +223,20 @@ export function isInWorkspace(uriOrPath: string): boolean {
     .map(f => toFsPathNormalized(f.uri.fsPath))
     .filter(Boolean) as string[];
 
+  const configuredWorkspace = toFsPathNormalized(getConfigInstance().workspace);
+  if (configuredWorkspace && !roots.includes(configuredWorkspace)) {
+    roots.push(configuredWorkspace);
+  }
+
+  if (roots.length === 0) {
+    return false;
+  }
+
   // Prefix match under workspace root
-  return roots.some(root => target.startsWith(ensureTrailingSep(root)));
+  return roots.some(root => {
+    const normalizedRoot = ensureTrailingSep(root);
+    return target === root || target.startsWith(normalizedRoot);
+  });
 }
 
 
